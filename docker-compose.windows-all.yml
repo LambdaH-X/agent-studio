@@ -3,23 +3,48 @@
 # - 前后端均在容器中运行
 # - 使用 container 配置文件：SPRING_PROFILES_ACTIVE=container
 # - 端口映射：
-#   - 前端：81 -> 80
-#   - 后端：8082 -> 8080
+#   - 全局反向代理：80 -> 80
+#   - 前端：81 -> 80（内部访问）
+#   - 后端：8082 -> 8080（内部访问）
 #   - Embedding：10086 -> 9000
 #   - MySQL：3306 -> 3306
 #   - Redis：6379 -> 6379
 #   - pgvector：5432 -> 5432
+#   - phpMyAdmin：8888 -> 80
 
 version: '3.8'
 
 services:
+  # 全局反向代理服务
+  nginx-proxy:
+    build:
+      context: ./nginx-proxy
+      dockerfile: Dockerfile
+    ports:
+      - "80:80"
+    depends_on:
+      - frontend
+      - backend-test
+      - embedding-service
+      - phpmyadmin
+    networks:
+      - agent-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
   # 前端服务
   frontend:
     build:
       context: ./Front-end
       dockerfile: Dockerfile
-    ports:
-      - "81:80"
+    # 移除外部端口映射，仅内部访问
+    # ports:
+    #   - "81:80"
     depends_on:
       - backend-test
     networks:
@@ -37,13 +62,18 @@ services:
     build:
       context: ./Back-end
       dockerfile: Dockerfile
-    ports:
-      - "8082:8080"
+    # 移除外部端口映射，仅内部访问
+    # ports:
+    #   - "8082:8080"
     depends_on:
-      - mysql
-      - redis
-      - pgvector
-      - embedding-service
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      pgvector:
+        condition: service_healthy
+      # embedding-service:
+      #   condition: service_healthy
     networks:
       - agent-network
     environment:
@@ -73,7 +103,7 @@ services:
 
   # MySQL数据库
   mysql:
-    image: mysql:8.0
+    image: docker.xuanyuan.run/mysql:8.0
     container_name: agent-studio-mysql
     ports:
       - "3306:3306"
@@ -102,7 +132,7 @@ services:
 
   # Redis缓存
   redis:
-    image: redis:7-alpine
+    image: docker.xuanyuan.run/redis:7-alpine
     container_name: agent-studio-redis
     ports:
       - "6379:6379"
@@ -120,7 +150,7 @@ services:
 
   # 向量数据库（PostgreSQL + pgvector）
   pgvector:
-    image: pgvector/pgvector:pg16
+    image: docker.xuanyuan.run/pgvector/pgvector:pg16
     container_name: agent-studio-pgvector
     environment:
       - POSTGRES_DB=vector_db
@@ -146,13 +176,16 @@ services:
       context: ./Embedding-service
       dockerfile: Dockerfile
     container_name: agent-studio-embedding
-    ports:
-      - "10086:9000"
+    # 移除外部端口映射，仅内部访问
+    # ports:
+    #   - "10086:9000"
     volumes:
       # 挂载本地模型目录到容器，避免每次构建镜像
       - ./Embedding-service/model:/app/model
     networks:
       - agent-network
+    environment:
+      - HF_ENDPOINT=https://hf-mirror.com
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:9000/health"]
@@ -163,10 +196,11 @@ services:
 
   # 数据库管理工具 - phpMyAdmin
   phpmyadmin:
-    image: phpmyadmin/phpmyadmin
+    image: docker.xuanyuan.run/phpmyadmin/phpmyadmin
     container_name: agent-studio-phpmyadmin
-    ports:
-      - "8888:80"
+    # 移除外部端口映射，仅内部访问
+    # ports:
+    #   - "8888:80"
     environment:
       - PMA_HOST=mysql
       - PMA_PORT=3306

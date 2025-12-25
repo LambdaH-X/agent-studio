@@ -116,11 +116,6 @@ const baseMenuItems = [
     path: '/chat'
   },
   {
-    label: '任务管理',
-    icon: 'List',
-    path: '/tasks'
-  },
-  {
     label: '工作流管理',
     icon: 'Grid',
     path: '/workflows'
@@ -131,12 +126,7 @@ const baseMenuItems = [
     path: '/agents'
   },
   {
-    label: '资源库',
-    icon: 'Document',
-    path: '/knowledge'
-  },
-  {
-    label: '系统设置',
+    label: '个人信息',
     icon: 'Tools',
     path: '/settings'
   }

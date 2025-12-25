@@ -1,5 +1,5 @@
 # 多阶段构建：构建阶段
-FROM node:18-alpine AS build
+FROM docker.xuanyuan.run/node:18-alpine AS build
 
 # 设置工作目录
 WORKDIR /app
@@ -17,7 +17,7 @@ COPY . .
 RUN npm run build
 
 # 运行阶段
-FROM nginx:alpine
+FROM docker.xuanyuan.run/nginx:alpine
 
 # 设置时区
 RUN apk add --no-cache tzdata && \

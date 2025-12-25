@@ -178,6 +178,29 @@ export const useUserStore = defineStore('user', {
     },
 
     /**
+     * 设置token
+     * @param {string} token - JWT token
+     */
+    setToken(token) {
+      localStorage.setItem('token', token)
+    },
+
+    /**
+     * 设置用户信息
+     * @param {Object} userInfo - 用户信息
+     */
+    setUser(userInfo) {
+      this.userInfo = { ...this.userInfo, ...userInfo }
+      if (userInfo.role) {
+        this.role = userInfo.role
+        localStorage.setItem('userRole', userInfo.role)
+      }
+      if (userInfo.username) {
+        localStorage.setItem('username', userInfo.username)
+      }
+    },
+
+    /**
      * 清除用户信息（登出时使用）
      */
     clearUserInfo() {

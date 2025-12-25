@@ -1,6 +1,7 @@
 package com.agentworkflow.websocket;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
@@ -29,6 +30,7 @@ public class WorkflowChatWebSocketHandler extends TextWebSocketHandler {
     
     // 注入工作流引擎，用于提交用户输入
     @Autowired(required = false)
+    @Lazy
     private StateMachineEngine stateMachineEngine;
     
     private final ObjectMapper objectMapper = new ObjectMapper();

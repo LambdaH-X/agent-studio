@@ -16,6 +16,8 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import com.agentworkflow.entity.StateWorkflowDefinition;
 import com.agentworkflow.entity.StateNode;
@@ -26,6 +28,9 @@ import com.agentworkflow.entity.StateExecutionLog;
 import com.agentworkflow.engine.StateMachineEngine;
 import com.agentworkflow.mapper.StateWorkflowMapper;
 import com.agentworkflow.utils.ApiResponse;
+import com.agentworkflow.utils.JwtService;
+
+import jakarta.servlet.http.HttpServletRequest;
 
 @RestController
 @RequestMapping("/api/state-workflows")
@@ -37,10 +42,60 @@ public class StateWorkflowController {
     @Autowired
     private StateMachineEngine stateMachineEngine;
     
+    @Autowired
+    private JwtService jwtService;
+    
+    /**
+     * 获取当前登录用户的ID
+     * @return 当前用户ID，管理员为负数，普通用户为正数
+     */
+    private Long getCurrentUserId() {
+        try {
+            // 从请求头中获取JWT令牌
+            ServletRequestAttributes requestAttributes = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
+            if (requestAttributes != null) {
+                HttpServletRequest request = requestAttributes.getRequest();
+                String authHeader = request.getHeader("Authorization");
+                if (authHeader != null && authHeader.startsWith("Bearer ")) {
+                    String jwtToken = authHeader.substring(7);
+                    // 从令牌中提取用户ID
+                    Long userId = jwtService.getUserIdFromToken(jwtToken);
+                    if (userId != null) {
+                        return userId;
+                    }
+                }
+            }
+        } catch (Exception e) {
+            System.err.println("获取用户ID时发生异常: " + e.getMessage());
+        }
+        
+        // 默认返回1L用于开发调试
+        return 1L;
+    }
+    
+    /**
+     * 判断用户是否为管理员
+     * @param userId 用户ID
+     * @return true表示管理员，false表示普通用户
+     */
+    private boolean isAdmin(Long userId) {
+        return userId != null && userId < 0;
+    }
+    
     // 工作流定义相关API
     @GetMapping
     public ResponseEntity<ApiResponse> getAllWorkflows() {
-        List<StateWorkflowDefinition> workflows = workflowMapper.getAllWorkflows();
+        Long currentUserId = getCurrentUserId();
+        List<StateWorkflowDefinition> workflows;
+        
+        if (isAdmin(currentUserId)) {
+            // 管理员可以查看所有工作流
+            workflows = workflowMapper.getAllWorkflows();
+        } else {
+            // 普通用户只能查看自己创建的工作流
+            workflows = workflowMapper.getWorkflowsByCreatedBy(currentUserId);
+        }
+        
         return ResponseEntity.ok(ApiResponse.success(workflows));
     }
     
@@ -52,7 +107,17 @@ public class StateWorkflowController {
     
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse> getWorkflowById(@PathVariable Long id) {
-        StateWorkflowDefinition workflow = workflowMapper.getWorkflowById(id);
+        Long currentUserId = getCurrentUserId();
+        StateWorkflowDefinition workflow;
+        
+        if (isAdmin(currentUserId)) {
+            // 管理员可以查看任何工作流
+            workflow = workflowMapper.getWorkflowById(id);
+        } else {
+            // 普通用户只能查看自己创建的工作流
+            workflow = workflowMapper.getWorkflowByIdAndCreatedBy(id, currentUserId);
+        }
+        
         if (workflow == null) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(ApiResponse.fail(404, "Workflow not found"));
@@ -66,9 +131,12 @@ public class StateWorkflowController {
     
     @PostMapping
     public ResponseEntity<ApiResponse> createWorkflow(@RequestBody StateWorkflowDefinition workflow) {
+        Long currentUserId = getCurrentUserId();
+        
         workflow.setCreatedAt(new Date());
         workflow.setUpdatedAt(new Date());
         workflow.setIsDeleted(0);
+        workflow.setCreatedBy(currentUserId);
         
         workflowMapper.insertWorkflow(workflow);
         
@@ -79,7 +147,17 @@ public class StateWorkflowController {
     @PutMapping("/{id}")
     public ResponseEntity<ApiResponse> updateWorkflow(@PathVariable Long id, 
                                                       @RequestBody StateWorkflowDefinition workflow) {
-        StateWorkflowDefinition existingWorkflow = workflowMapper.getWorkflowById(id);
+        Long currentUserId = getCurrentUserId();
+        StateWorkflowDefinition existingWorkflow;
+        
+        if (isAdmin(currentUserId)) {
+            // 管理员可以更新任何工作流
+            existingWorkflow = workflowMapper.getWorkflowById(id);
+        } else {
+            // 普通用户只能更新自己创建的工作流
+            existingWorkflow = workflowMapper.getWorkflowByIdAndCreatedBy(id, currentUserId);
+        }
+        
         if (existingWorkflow == null) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(ApiResponse.fail(404, "Workflow not found"));
@@ -96,6 +174,22 @@ public class StateWorkflowController {
     
     @DeleteMapping("/{id}")
     public ResponseEntity<ApiResponse> deleteWorkflow(@PathVariable Long id) {
+        Long currentUserId = getCurrentUserId();
+        StateWorkflowDefinition existingWorkflow;
+        
+        if (isAdmin(currentUserId)) {
+            // 管理员可以删除任何工作流
+            existingWorkflow = workflowMapper.getWorkflowById(id);
+        } else {
+            // 普通用户只能删除自己创建的工作流
+            existingWorkflow = workflowMapper.getWorkflowByIdAndCreatedBy(id, currentUserId);
+        }
+        
+        if (existingWorkflow == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(ApiResponse.fail(404, "Workflow not found"));
+        }
+        
         int result = workflowMapper.deleteWorkflow(id);
         if (result == 0) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
@@ -109,6 +203,22 @@ public class StateWorkflowController {
     @PostMapping("/{id}/execute")
     public ResponseEntity<ApiResponse> executeWorkflow(@PathVariable Long id, 
                                                      @RequestBody Map<String, Object> inputParams) {
+        Long currentUserId = getCurrentUserId();
+        StateWorkflowDefinition workflow;
+        
+        if (isAdmin(currentUserId)) {
+            // 管理员可以执行任何工作流
+            workflow = workflowMapper.getWorkflowById(id);
+        } else {
+            // 普通用户只能执行自己创建的工作流
+            workflow = workflowMapper.getWorkflowByIdAndCreatedBy(id, currentUserId);
+        }
+        
+        if (workflow == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(ApiResponse.fail(404, "Workflow not found"));
+        }
+        
         try {
             System.out.println("========== 收到工作流执行请求 ==========");
             System.out.println("工作流ID: " + id);
@@ -135,22 +245,69 @@ public class StateWorkflowController {
     
     @GetMapping("/instances")
     public ResponseEntity<ApiResponse> getAllInstances() {
-        List<StateWorkflowInstance> instances = workflowMapper.getAllInstances();
+        Long currentUserId = getCurrentUserId();
+        List<StateWorkflowInstance> instances;
+        
+        if (isAdmin(currentUserId)) {
+            // 管理员可以查看所有实例
+            instances = workflowMapper.getAllInstances();
+        } else {
+            // 普通用户只能查看基于自己工作流的实例
+            // 先获取用户的工作流列表，然后获取这些工作流的实例
+            List<StateWorkflowDefinition> userWorkflows = workflowMapper.getWorkflowsByCreatedBy(currentUserId);
+            if (userWorkflows.isEmpty()) {
+                instances = List.of();
+            } else {
+                List<Long> workflowIds = userWorkflows.stream().map(StateWorkflowDefinition::getId).toList();
+                instances = workflowIds.stream()
+                    .flatMap(workflowId -> workflowMapper.getInstancesByWorkflowId(workflowId).stream())
+                    .toList();
+            }
+        }
+        
         return ResponseEntity.ok(ApiResponse.success(instances));
     }
     
     @GetMapping("/{workflowId}/instances")
     public ResponseEntity<ApiResponse> getInstancesByWorkflow(@PathVariable Long workflowId) {
+        Long currentUserId = getCurrentUserId();
+        StateWorkflowDefinition workflow;
+        
+        if (isAdmin(currentUserId)) {
+            // 管理员可以查看任何工作流的实例
+            workflow = workflowMapper.getWorkflowById(workflowId);
+        } else {
+            // 普通用户只能查看自己工作流的实例
+            workflow = workflowMapper.getWorkflowByIdAndCreatedBy(workflowId, currentUserId);
+        }
+        
+        if (workflow == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(ApiResponse.fail(404, "Workflow not found"));
+        }
+        
         List<StateWorkflowInstance> instances = workflowMapper.getInstancesByWorkflowId(workflowId);
         return ResponseEntity.ok(ApiResponse.success(instances));
     }
     
     @GetMapping("/instances/{instanceId}")
     public ResponseEntity<ApiResponse> getInstanceById(@PathVariable Long instanceId) {
+        Long currentUserId = getCurrentUserId();
         StateWorkflowInstance instance = workflowMapper.getInstanceById(instanceId);
+        
         if (instance == null) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(ApiResponse.fail(404, "Instance not found"));
+        }
+        
+        // 检查用户是否有权限访问该实例
+        if (!isAdmin(currentUserId)) {
+            // 普通用户需要检查实例对应的工作流是否属于自己
+            StateWorkflowDefinition workflow = workflowMapper.getWorkflowById(instance.getWorkflowId());
+            if (workflow == null || !workflow.getCreatedBy().equals(currentUserId)) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(ApiResponse.fail(403, "Access denied"));
+            }
         }
         
         return ResponseEntity.ok(ApiResponse.success(instance));
@@ -158,6 +315,24 @@ public class StateWorkflowController {
     
     @GetMapping("/instances/{instanceId}/logs")
     public ResponseEntity<ApiResponse> getInstanceLogs(@PathVariable Long instanceId) {
+        Long currentUserId = getCurrentUserId();
+        StateWorkflowInstance instance = workflowMapper.getInstanceById(instanceId);
+        
+        if (instance == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(ApiResponse.fail(404, "Instance not found"));
+        }
+        
+        // 检查用户是否有权限访问该实例的日志
+        if (!isAdmin(currentUserId)) {
+            // 普通用户需要检查实例对应的工作流是否属于自己
+            StateWorkflowDefinition workflow = workflowMapper.getWorkflowById(instance.getWorkflowId());
+            if (workflow == null || !workflow.getCreatedBy().equals(currentUserId)) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(ApiResponse.fail(403, "Access denied"));
+            }
+        }
+        
         List<StateExecutionLog> logs = workflowMapper.getExecutionLogsByInstanceId(instanceId);
         return ResponseEntity.ok(ApiResponse.success(logs));
     }
@@ -171,6 +346,24 @@ public class StateWorkflowController {
     @PostMapping("/instances/{instanceId}/user-input")
     public ResponseEntity<ApiResponse> submitUserInput(@PathVariable Long instanceId, 
                                                          @RequestBody Map<String, Object> requestBody) {
+        Long currentUserId = getCurrentUserId();
+        StateWorkflowInstance instance = workflowMapper.getInstanceById(instanceId);
+        
+        if (instance == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(ApiResponse.fail(404, "Instance not found"));
+        }
+        
+        // 检查用户是否有权限操作该实例
+        if (!isAdmin(currentUserId)) {
+            // 普通用户需要检查实例对应的工作流是否属于自己
+            StateWorkflowDefinition workflow = workflowMapper.getWorkflowById(instance.getWorkflowId());
+            if (workflow == null || !workflow.getCreatedBy().equals(currentUserId)) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(ApiResponse.fail(403, "Access denied"));
+            }
+        }
+        
         try {
             String userInput = (String) requestBody.getOrDefault("content", "");
             System.out.println("========== 收到用户输入提交请求 ==========");

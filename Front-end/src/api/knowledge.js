@@ -55,16 +55,15 @@ export default {
     if (description) formData.append('description', description)
 
     try {
-      const response = await axios.post('/api/knowledge/upload', formData, {
+      const response = await apiClient.post('/knowledge/upload', formData, {
         headers: {
           // 让浏览器自动设置 multipart 边界，只显式指定类型
-          'Content-Type': 'multipart/form-data',
-          Authorization: `Bearer ${localStorage.getItem('token') || ''}`
+          'Content-Type': 'multipart/form-data'
         },
         timeout: 600000 // 上传和向量化可能较慢，适当放宽超时
       })
-      console.log('上传知识库成功:', response.data)
-      return response.data
+      console.log('上传知识库成功:', response)
+      return response
     } catch (error) {
       console.error('上传知识库失败:', error)
       throw error

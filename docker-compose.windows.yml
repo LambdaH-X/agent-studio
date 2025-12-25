@@ -6,7 +6,7 @@ version: '3.8'
 services:
   # MySQL数据库
   mysql:
-    image: mysql:8.0
+    image: docker.xuanyuan.run/mysql:8.0
     container_name: agent-studio-mysql
     ports:
       - "3306:3306"
@@ -35,7 +35,7 @@ services:
 
   # Redis缓存
   redis:
-    image: redis:7-alpine
+    image: docker.xuanyuan.run/redis:7-alpine
     container_name: agent-studio-redis
     ports:
       - "6379:6379"
@@ -53,7 +53,7 @@ services:
 
   # 向量数据库（PostgreSQL + pgvector）
   pgvector:
-    image: pgvector/pgvector:pg16
+    image: docker.xuanyuan.run/pgvector/pgvector:pg16
     container_name: agent-studio-pgvector
     environment:
       - POSTGRES_DB=vector_db
@@ -96,7 +96,7 @@ services:
 
   # 数据库管理工具 - phpMyAdmin
   phpmyadmin:
-    image: phpmyadmin/phpmyadmin
+    image: docker.xuanyuan.run/phpmyadmin/phpmyadmin
     container_name: agent-studio-phpmyadmin
     ports:
       - "8888:80"

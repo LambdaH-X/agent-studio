@@ -46,21 +46,7 @@
           </div>
         </el-card>
         
-        <!-- 智能体设置模块 -->
-        <el-card class="settings-card agent-settings">
-          <template #header>
-            <div class="card-header">
-              <span class="card-title">智能体设置</span>
-            </div>
-          </template>
-          <div class="agent-settings-content">
-            <div class="empty-state">
-              <div class="empty-icon">🤖</div>
-              <p class="empty-text">智能体设置功能即将推出</p>
-              <p class="empty-subtext">请稍后再来查看</p>
-            </div>
-          </div>
-        </el-card>
+
      </div>
     </div>
   </Layout>

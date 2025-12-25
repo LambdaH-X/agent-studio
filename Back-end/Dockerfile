@@ -1,5 +1,5 @@
 # 多阶段构建：构建阶段
-FROM maven:3.8.5-openjdk-17 AS build
+FROM docker.xuanyuan.run/maven:3.8.5-openjdk-17 AS build
 
 # 设置工作目录
 WORKDIR /app
@@ -15,7 +15,7 @@ COPY src ./src
 RUN mvn clean package -DskipTests
 
 # 运行阶段
-FROM eclipse-temurin:17-jdk
+FROM docker.xuanyuan.run/eclipse-temurin:17-jdk
 
 # 设置工作目录
 WORKDIR /app

@@ -45,21 +45,21 @@ const routes = [
       requiresAuth: true
     }
   },
+  // 隐藏/tasks和/knowledge页面，重定向到404
+  {
+    path: '/tasks',
+    redirect: { name: 'not-found' }
+  },
+  {
+    path: '/knowledge',
+    redirect: { name: 'not-found' }
+  },
   {
     path: '/agents',
     name: 'agents',
     component: () => import('../views/AgentsView.vue'),
     meta: {
       title: 'Agent配置 - Agent Studio',
-      requiresAuth: true
-    }
-  },
-  {
-    path: '/knowledge',
-    name: 'knowledge',
-    component: () => import('../views/KnowledgeView.vue'),
-    meta: {
-      title: '资源库 - Agent Studio',
       requiresAuth: true
     }
   },

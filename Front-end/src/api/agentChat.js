@@ -28,6 +28,20 @@ apiClient.interceptors.response.use(
   response => response.data,
   error => {
     console.error('响应错误:', error)
+    
+    // 检查是否为token过期或认证失败（401状态码）
+    if (error.response && error.response.status === 401) {
+      // token过期或无效，清除本地存储并跳转到登录页
+      localStorage.removeItem('token')
+      localStorage.removeItem('userRole')
+      localStorage.removeItem('username')
+      
+      // 跳转到登录页面
+      if (window.location.pathname !== '/') {
+        window.location.href = '/'
+      }
+    }
+    
     return Promise.reject(error)
   }
 )

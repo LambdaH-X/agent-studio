@@ -13,10 +13,13 @@
               <div class="logo-icon">🤖</div>
             </div>
             <h2>Agent Studio Lite</h2>
-            <p>登录您的账户</p>
+            <p>{{ isRegisterMode ? '注册新账户' : '登录您的账户' }}</p>
           </div>
         </template>
+        
+        <!-- 登录表单 -->
         <el-form
+          v-if="!isRegisterMode"
           ref="loginFormRef"
           :model="loginForm"
           :rules="loginRules"
@@ -52,6 +55,66 @@
             >
               登录
             </el-button>
+            <div class="form-switch">
+              <span>还没有账户？</span>
+              <el-link type="primary" @click="switchToRegister">立即注册</el-link>
+            </div>
+          </el-form-item>
+        </el-form>
+        
+        <!-- 注册表单 -->
+        <el-form
+          v-else
+          ref="registerFormRef"
+          :model="registerForm"
+          :rules="registerRules"
+          label-width="80px"
+          class="login-form"
+        >
+          <el-form-item label="用户名" prop="username">
+            <el-input
+              v-model="registerForm.username"
+              placeholder="请输入用户名"
+              prefix-icon="User"
+              autocomplete="off"
+              class="custom-input"
+            ></el-input>
+          </el-form-item>
+          <el-form-item label="密码" prop="password">
+            <el-input
+              v-model="registerForm.password"
+              type="password"
+              placeholder="请输入密码"
+              prefix-icon="Lock"
+              show-password
+              autocomplete="off"
+              class="custom-input"
+            ></el-input>
+          </el-form-item>
+          <el-form-item label="确认密码" prop="confirmPassword">
+            <el-input
+              v-model="registerForm.confirmPassword"
+              type="password"
+              placeholder="请再次输入密码"
+              prefix-icon="Lock"
+              show-password
+              autocomplete="off"
+              class="custom-input"
+            ></el-input>
+          </el-form-item>
+          <el-form-item>
+            <el-button
+              type="primary"
+              @click="handleRegister"
+              :loading="loading"
+              class="login-btn"
+            >
+              注册
+            </el-button>
+            <div class="form-switch">
+              <span>已有账户？</span>
+              <el-link type="primary" @click="switchToLogin">立即登录</el-link>
+            </div>
           </el-form-item>
         </el-form>
       </el-card>
@@ -70,11 +133,19 @@ const router = useRouter()
 const userStore = useUserStore()
 
 const loginFormRef = ref(null)
+const registerFormRef = ref(null)
 const loading = ref(false)
+const isRegisterMode = ref(false)
 
 const loginForm = reactive({
   username: 'user',
   password: '123'
+})
+
+const registerForm = reactive({
+  username: '',
+  password: '',
+  confirmPassword: ''
 })
 
 const loginRules = {
@@ -88,6 +159,30 @@ const loginRules = {
   ]
 }
 
+const registerRules = {
+  username: [
+    { required: true, message: '请输入用户名', trigger: 'blur' },
+    { min: 3, max: 20, message: '长度在 3 到 20 个字符', trigger: 'blur' }
+  ],
+  password: [
+    { required: true, message: '请输入密码', trigger: 'blur' },
+    { min: 3, max: 20, message: '长度在 3 到 20 个字符', trigger: 'blur' }
+  ],
+  confirmPassword: [
+    { required: true, message: '请确认密码', trigger: 'blur' },
+    { 
+      validator: (rule, value, callback) => {
+        if (value !== registerForm.password) {
+          callback(new Error('两次输入的密码不一致'))
+        } else {
+          callback()
+        }
+      },
+      trigger: 'blur'
+    }
+  ]
+}
+
 const handleLogin = async () => {
   if (!loginFormRef.value) return
   
@@ -95,105 +190,79 @@ const handleLogin = async () => {
     await loginFormRef.value.validate()
     loading.value = true
     
-    // 调用登录接口，使用正确的API路径
     const response = await axios.post('/api/user/login', {
       username: loginForm.username,
       password: loginForm.password
     })
     
-    // 从响应中获取数据
-    const result = response?.data || {}
-    
-    // 检查响应结果 - 后端返回格式可能是直接返回token在data中
-    console.log('响应数据结构:', result)
-    // 提取用户角色，默认为普通用户
-    const userRole = result.role || result.data?.role || 'user';
-    const username = result.username || result.data?.username || loginForm.username;
-    
-    // 保存完整的认证信息到localStorage
-    localStorage.setItem('username', username)
-    localStorage.setItem('userRole', userRole)
-    
-    if (result.token || (result.code === 200 && (result.data?.token || result.data?.data?.token))) {
-      // 存储token
-      const token = result.token || result.data?.token || result.data?.data?.token;
-      localStorage.setItem('token', token);
-      console.log('Token已存储:', token);
+    if (response.data.code === 200) {
+      const { token, username, role } = response.data.data
+      userStore.setToken(token)
+      userStore.setUser({ username, role })
       
-      // 重置store的初始化状态
-      userStore.initialized = false;
-      
-      // 优化：先确保从登录响应中提取到正确的角色信息
-      // 检查响应中是否直接包含role字段
-      const extractedRole = result.role || result.data?.role || result.data?.data?.role || 'user';
-      console.log('从登录响应提取的角色:', extractedRole);
-      
-      // 立即调用initializeUserInfo获取最新的用户信息
-      try {
-        await userStore.initializeUserInfo();
-        console.log('登录后获取的用户信息:', userStore.userInfo);
-        
-        // 确保角色信息正确更新
-        if (extractedRole && userStore.userInfo) {
-          userStore.userInfo.role = extractedRole;
-          userStore.role = extractedRole;
-          localStorage.setItem('userRole', extractedRole);
-        }
-      } catch (infoError) {
-        console.error('登录后获取用户信息失败:', infoError);
-        // 即使获取失败，也设置基本信息，优先使用从登录响应提取的角色
-        userStore.updateUserInfo({
-          username: username,
-          nickname: username || '用户',
-          role: extractedRole
-        });
-        userStore.role = extractedRole;
-        localStorage.setItem('userRole', extractedRole);
-      }
-      
-      ElMessage.success(result.message || '登录成功！')
-      console.log('登录成功，用户信息:', { username, role: userRole });
-      
-      // 登录成功后跳转到首页
-      router.push('/home');
+      ElMessage.success('登录成功')
+      router.push('/home')
     } else {
-      ElMessage.error(result?.message || '登录失败，请检查用户名和密码')
+      ElMessage.error(response.data.message || '登录失败')
     }
   } catch (error) {
-    // 详细的错误日志记录
-    console.error('登录错误详情:', {
-      message: error.message,
-      status: error.response?.status,
-      data: error.response?.data,
-      config: error.config
+    console.error('Login error:', error)
+    ElMessage.error('登录失败，请检查用户名和密码')
+  } finally {
+    loading.value = false
+  }
+}
+
+const handleRegister = async () => {
+  if (!registerFormRef.value) return
+  
+  try {
+    await registerFormRef.value.validate()
+    loading.value = true
+    
+    const response = await axios.post('/api/user/register', {
+      username: registerForm.username,
+      password: registerForm.password
     })
     
-    // 区分不同类型的错误并显示更具体的信息
-    if (error.name === 'Error') {
-      // 表单验证错误
-      return
-    }
-    
-    if (error.response) {
-      // 服务器返回了错误响应
-      const status = error.response.status
-      if (status === 500) {
-        ElMessage.error('服务器内部错误，请稍后重试')
-      } else if (status === 401 || status === 403) {
-        ElMessage.error('用户名或密码错误')
-      } else {
-        ElMessage.error(`请求失败，状态码: ${status}`)
-      }
-    } else if (error.request) {
-      // 请求已发送但未收到响应
-      ElMessage.error('网络错误，请检查连接')
+    if (response.data.code === 200) {
+      ElMessage.success('注册成功！请登录')
+      // 注册成功后自动跳转到登录页面
+      setTimeout(() => {
+        switchToLogin()
+        // 清空注册表单
+        registerForm.username = ''
+        registerForm.password = ''
+        registerForm.confirmPassword = ''
+      }, 1500)
     } else {
-      // 请求配置出错
-      ElMessage.error('请求错误，请稍后重试')
+      ElMessage.error(response.data.message || '注册失败')
+    }
+  } catch (error) {
+    console.error('Register error:', error)
+    if (error.response && error.response.data) {
+      ElMessage.error(error.response.data.message || '注册失败')
+    } else {
+      ElMessage.error('注册失败，请稍后重试')
     }
   } finally {
     loading.value = false
   }
+}
+
+const switchToRegister = () => {
+  isRegisterMode.value = true
+  // 清空登录表单
+  loginForm.username = ''
+  loginForm.password = ''
+}
+
+const switchToLogin = () => {
+  isRegisterMode.value = false
+  // 清空注册表单
+  registerForm.username = ''
+  registerForm.password = ''
+  registerForm.confirmPassword = ''
 }
 </script>
 

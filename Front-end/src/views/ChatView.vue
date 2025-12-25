@@ -1,40 +1,40 @@
 <template>
   <Layout :userInfo="userStore.userInfo">
     <div class="chat-page">
-      <!-- 左侧Agent选择 -->
-      <div class="agent-sidebar">
+      <!-- 左侧工作流选择 -->
+      <div class="workflow-sidebar">
         <div class="sidebar-header">
-          <h3>选择智能体</h3>
+          <h3>选择工作流</h3>
         </div>
-        <div class="agent-list">
+        <div class="workflow-list">
           <div
-            v-for="agent in agents"
-            :key="agent.id"
-            :class="['agent-item', { active: selectedAgent?.id === agent.id }]"
-            @click="selectAgent(agent)"
+            v-for="workflow in workflows"
+            :key="workflow.id"
+            :class="['workflow-item', { active: selectedWorkflow?.id === workflow.id }]"
+            @click="selectWorkflow(workflow)"
           >
-            <div class="agent-avatar">{{ agent.name?.charAt(0) || 'A' }}</div>
-            <div class="agent-info">
-              <div class="agent-name">{{ agent.name }}</div>
-              <div class="agent-type">{{ agent.type || '通用' }}</div>
+            <div class="workflow-avatar">{{ workflow.name?.charAt(0) || 'W' }}</div>
+            <div class="workflow-info">
+              <div class="workflow-name">{{ workflow.name }}</div>
+              <div class="workflow-type">{{ workflow.type || '通用' }}</div>
             </div>
           </div>
-          <div v-if="agents.length === 0" class="no-agents">
-            暂无可用的智能体
+          <div v-if="workflows.length === 0" class="no-workflows">
+            暂无可用的工作流
           </div>
         </div>
       </div>
 
       <!-- 右侧聊天区域 -->
       <div class="chat-main">
-        <template v-if="selectedAgent">
+        <template v-if="selectedWorkflow">
           <!-- 聊天头部 -->
           <div class="chat-header">
-            <div class="current-agent">
-              <div class="agent-avatar">{{ selectedAgent.name?.charAt(0) || 'A' }}</div>
+            <div class="current-workflow">
+              <div class="workflow-avatar">{{ selectedWorkflow.name?.charAt(0) || 'W' }}</div>
               <div>
-                <div class="agent-name">{{ selectedAgent.name }}</div>
-                <div class="agent-desc">{{ selectedAgent.description || '智能助手' }}</div>
+                <div class="workflow-name">{{ selectedWorkflow.name }}</div>
+                <div class="workflow-desc">{{ selectedWorkflow.description || '工作流助手' }}</div>
               </div>
             </div>
             <el-button size="small" @click="clearMessages">清空对话</el-button>
@@ -44,7 +44,7 @@
           <div class="messages-container" ref="messagesContainer">
             <div v-if="messages.length === 0" class="empty-chat">
               <el-icon size="48"><ChatDotRound /></el-icon>
-              <p>开始与 {{ selectedAgent.name }} 对话吧！</p>
+              <p>开始与 {{ selectedWorkflow.name }} 对话吧！</p>
             </div>
             <div
               v-for="(msg, index) in messages"
@@ -52,7 +52,7 @@
               :class="['message', msg.role]"
             >
               <div class="message-avatar">
-                {{ msg.role === 'user' ? '我' : selectedAgent.name?.charAt(0) }}
+                {{ msg.role === 'user' ? '我' : selectedWorkflow.name?.charAt(0) }}
               </div>
               <div class="message-content">
                 <div class="message-text">{{ msg.content }}</div>
@@ -60,7 +60,7 @@
               </div>
             </div>
             <div v-if="loading" class="message assistant">
-              <div class="message-avatar">{{ selectedAgent.name?.charAt(0) }}</div>
+              <div class="message-avatar">{{ selectedWorkflow.name?.charAt(0) }}</div>
               <div class="message-content">
                 <div class="message-text typing">正在思考中...</div>
               </div>
@@ -88,11 +88,11 @@
           </div>
         </template>
 
-        <!-- 未选择Agent时的提示 -->
-        <div v-else class="no-agent-selected">
+        <!-- 未选择工作流时的提示 -->
+        <div v-else class="no-workflow-selected">
           <el-icon size="64"><ChatDotRound /></el-icon>
-          <h2>请选择一个智能体开始对话</h2>
-          <p>从左侧列表选择一个智能体，即可开始聊天</p>
+          <h2>请选择一个工作流开始对话</h2>
+          <p>从左侧列表选择一个工作流，即可开始聊天</p>
         </div>
       </div>
     </div>
@@ -105,29 +105,29 @@ import { ElMessage } from 'element-plus'
 import { ChatDotRound } from '@element-plus/icons-vue'
 import Layout from '../components/Layout.vue'
 import { useUserStore } from '../stores/userStore'
-import agentService from '../api/agent'
+import { getWorkflows } from '../api/workflow'
 import agentChatService from '../api/agentChat'
 
 const userStore = useUserStore()
 
 // 数据
-const agents = ref([])
-const selectedAgent = ref(null)
+const workflows = ref([])
+const selectedWorkflow = ref(null)
 const messages = ref([])
 const inputMessage = ref('')
 const loading = ref(false)
 const messagesContainer = ref(null)
 
-// 本地存储相关（按智能体分别保存聊天历史）
-const STORAGE_PREFIX = 'agent_chat_history_'
+// 本地存储相关（按工作流分别保存聊天历史）
+const STORAGE_PREFIX = 'workflow_chat_history_'
 
-const getStorageKey = (agentId) => {
-  if (!agentId) return null
-  return `${STORAGE_PREFIX}${agentId}`
+const getStorageKey = (workflowId) => {
+  if (!workflowId) return null
+  return `${STORAGE_PREFIX}${workflowId}`
 }
 
-const loadMessagesFromStorage = (agentId) => {
-  const key = getStorageKey(agentId)
+const loadMessagesFromStorage = (workflowId) => {
+  const key = getStorageKey(workflowId)
   if (!key) return
   try {
     const raw = localStorage.getItem(key)
@@ -153,8 +153,8 @@ const loadMessagesFromStorage = (agentId) => {
 }
 
 const saveMessagesToStorage = () => {
-  if (!selectedAgent.value) return
-  const key = getStorageKey(selectedAgent.value.id)
+  if (!selectedWorkflow.value) return
+  const key = getStorageKey(selectedWorkflow.value.id)
   if (!key) return
   try {
     localStorage.setItem(key, JSON.stringify(messages.value))
@@ -163,29 +163,29 @@ const saveMessagesToStorage = () => {
   }
 }
 
-// 获取智能体列表
-const fetchAgents = async () => {
+// 获取工作流列表
+const fetchWorkflows = async () => {
   try {
-    const response = await agentService.getAgents()
-    agents.value = response.data || response || []
+    const response = await getWorkflows()
+    workflows.value = response.data || response || []
   } catch (error) {
-    console.error('获取智能体列表失败:', error)
-    ElMessage.error('获取智能体列表失败')
+    console.error('获取工作流列表失败:', error)
+    ElMessage.error('获取工作流列表失败')
   }
 }
 
-// 选择智能体
-const selectAgent = (agent) => {
-  if (selectedAgent.value?.id !== agent.id) {
-    selectedAgent.value = agent
-    loadMessagesFromStorage(agent.id)
-    console.log('选择智能体:', agent.name)
+// 选择工作流
+const selectWorkflow = (workflow) => {
+  if (selectedWorkflow.value?.id !== workflow.id) {
+    selectedWorkflow.value = workflow
+    loadMessagesFromStorage(workflow.id)
+    console.log('选择工作流:', workflow.name)
   }
 }
 
 // 发送消息
 const sendMessage = async () => {
-  if (!inputMessage.value.trim() || loading.value || !selectedAgent.value) return
+  if (!inputMessage.value.trim() || loading.value || !selectedWorkflow.value) return
 
   const userMessage = inputMessage.value.trim()
   inputMessage.value = ''
@@ -210,7 +210,7 @@ const sendMessage = async () => {
 
     // 调用API
     const response = await agentChatService.sendMessage(
-      selectedAgent.value.id,
+      selectedWorkflow.value.id,
       null,
       historyMessages
     )
@@ -243,8 +243,8 @@ const sendMessage = async () => {
 // 清空消息
 const clearMessages = () => {
   messages.value = []
-  if (selectedAgent.value) {
-    const key = getStorageKey(selectedAgent.value.id)
+  if (selectedWorkflow.value) {
+    const key = getStorageKey(selectedWorkflow.value.id)
     if (key) {
       try {
         localStorage.removeItem(key)
@@ -275,7 +275,7 @@ onMounted(async () => {
   if (!userStore.initialized) {
     await userStore.initializeUserInfo()
   }
-  await fetchAgents()
+  await fetchWorkflows()
 })
 </script>
 
@@ -288,7 +288,7 @@ onMounted(async () => {
 }
 
 /* 左侧侧边栏 */
-.agent-sidebar {
+.workflow-sidebar {
   width: 280px;
   background: #fff;
   border-right: 1px solid #e4e7ed;
@@ -307,13 +307,13 @@ onMounted(async () => {
   color: #303133;
 }
 
-.agent-list {
+.workflow-list {
   flex: 1;
   overflow-y: auto;
   padding: 8px;
 }
 
-.agent-item {
+.workflow-item {
   display: flex;
   align-items: center;
   padding: 12px;
@@ -323,16 +323,16 @@ onMounted(async () => {
   margin-bottom: 4px;
 }
 
-.agent-item:hover {
+.workflow-item:hover {
   background-color: #f5f7fa;
 }
 
-.agent-item.active {
+.workflow-item.active {
   background-color: #ecf5ff;
   border: 1px solid #409eff;
 }
 
-.agent-avatar {
+.workflow-avatar {
   width: 40px;
   height: 40px;
   border-radius: 50%;
@@ -347,12 +347,12 @@ onMounted(async () => {
   flex-shrink: 0;
 }
 
-.agent-info {
+.workflow-info {
   flex: 1;
   overflow: hidden;
 }
 
-.agent-name {
+.workflow-name {
   font-size: 14px;
   font-weight: 500;
   color: #303133;
@@ -361,13 +361,13 @@ onMounted(async () => {
   text-overflow: ellipsis;
 }
 
-.agent-type {
+.workflow-type {
   font-size: 12px;
   color: #909399;
   margin-top: 2px;
 }
 
-.no-agents {
+.no-workflows {
   text-align: center;
   color: #909399;
   padding: 24px;
@@ -389,21 +389,21 @@ onMounted(async () => {
   border-bottom: 1px solid #e4e7ed;
 }
 
-.current-agent {
+.current-workflow {
   display: flex;
   align-items: center;
 }
 
-.current-agent .agent-avatar {
+.current-workflow .workflow-avatar {
   margin-right: 12px;
 }
 
-.current-agent .agent-name {
+.current-workflow .workflow-name {
   font-size: 16px;
   font-weight: 600;
 }
 
-.current-agent .agent-desc {
+.current-workflow .workflow-desc {
   font-size: 12px;
   color: #909399;
 }
@@ -517,8 +517,8 @@ onMounted(async () => {
   width: 80px;
 }
 
-/* 未选择Agent提示 */
-.no-agent-selected {
+/* 未选择工作流提示 */
+.no-workflow-selected {
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -527,13 +527,13 @@ onMounted(async () => {
   color: #909399;
 }
 
-.no-agent-selected h2 {
+.no-workflow-selected h2 {
   margin-top: 24px;
   font-size: 20px;
   color: #606266;
 }
 
-.no-agent-selected p {
+.no-workflow-selected p {
   margin-top: 8px;
   font-size: 14px;
 }

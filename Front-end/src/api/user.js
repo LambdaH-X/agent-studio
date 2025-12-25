@@ -1,4 +1,4 @@
-import axios from 'axios'
+import service from './axiosConfig'
 
 /**
  * 用户相关API服务
@@ -9,14 +9,14 @@ const userService = {
    * @returns {Promise} 用户信息Promise
    */
   getUserInfo() {
-    return axios.get('/api/user/info')
+    return service.get('/user/info')
       .then(response => {
         console.log('API响应原始数据:', response);
         
         // 处理响应数据，考虑不同的响应格式
         if (response && response.data) {
           // 后端可能直接返回用户信息或包装在data中
-          const userData = response.data.code === 200 ? response.data.data : response.data;
+          const userData = response.code === 200 ? response.data : response;
           console.log('解析后的用户数据:', userData);
           return userData;
         }
@@ -38,7 +38,7 @@ const userService = {
    * @returns {Promise} 登录结果Promise
    */
   login(loginData) {
-    return axios.post('/api/user/login', loginData)
+    return service.post('/user/login', loginData)
   },
 
   /**
@@ -46,7 +46,7 @@ const userService = {
    * @returns {Promise} 登出结果Promise
    */
   logout() {
-    return axios.post('/api/user/logout')
+    return service.post('/user/logout')
   },
 
   /**
@@ -54,12 +54,12 @@ const userService = {
    * @returns {Promise} 所有用户信息Promise
    */
   getAllUsers() {
-    return axios.get('/api/user/all')
+    return service.get('/user/all')
       .then(response => {
         console.log('获取所有用户信息响应:', response);
         // 处理响应数据，考虑不同的响应格式
         if (response && response.data) {
-          const userData = response.data.code === 200 ? response.data.data : response.data;
+          const userData = response.code === 200 ? response.data : response;
           console.log('解析后的所有用户数据:', userData);
           return userData;
         }

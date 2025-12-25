@@ -1,6 +1,10 @@
-FROM python:3.11-slim
+FROM docker.xuanyuan.run/python:3.11-slim
 
 WORKDIR /app
+
+# 设置国内镜像源
+RUN pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple
+RUN pip config set global.trusted-host pypi.tuna.tsinghua.edu.cn
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt

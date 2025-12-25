@@ -37,7 +37,15 @@ apiClient.interceptors.response.use(
       switch (error.response.status) {
         case 401:
           console.error('未授权，请重新登录')
-          // 可以在这里触发登出逻辑
+          // token过期或无效，清除本地存储并跳转到登录页
+          localStorage.removeItem('token')
+          localStorage.removeItem('userRole')
+          localStorage.removeItem('username')
+          
+          // 跳转到登录页面
+          if (window.location.pathname !== '/') {
+            window.location.href = '/'
+          }
           break
         case 403:
           console.error('拒绝访问')

@@ -1,10 +1,10 @@
 <template>
   <Layout :userInfo="userStore.userInfo">
     <div class="agents-container">
-      <div class="page-header">
-        <h1>我的智能体</h1>
-        <el-button type="primary" @click="handleCreateAgent" :icon="Plus">创建智能体</el-button>
-      </div>
+    <div class="page-header">
+      <h1>智能体资源配置</h1>
+      <el-button type="primary" @click="handleCreateAgent" :icon="Plus">创建智能体</el-button>
+    </div>
 
       <!-- 智能体列表 -->
       <el-card class="agents-card">
@@ -90,7 +90,7 @@
       <!-- 创建/编辑智能体弹窗 -->
       <el-dialog
         v-model="dialogVisible"
-        :title="dialogType === 'create' ? '创建智能体' : '编辑智能体'"
+        :title="dialogType === 'create' ? '创建Agent' : '编辑Agent'"
         width="500px"
       >
         <el-form
@@ -102,7 +102,7 @@
           <el-form-item label="名称" prop="name">
             <el-input
               v-model="agentForm.name"
-              placeholder="请输入智能体名称"
+              placeholder="请输入Agent名称"
               maxlength="50"
             />
           </el-form-item>
@@ -110,7 +110,7 @@
             <el-input
               v-model="agentForm.description"
               type="textarea"
-              placeholder="请输入智能体描述"
+              placeholder="请输入Agent描述"
               rows="3"
               maxlength="200"
             />
@@ -118,7 +118,7 @@
           <el-form-item label="类型" prop="type">
             <el-select
               v-model="agentForm.type"
-              placeholder="请选择智能体类型"
+              placeholder="请选择Agent类型"
             >
               <el-option label="通用助手" value="general" />
               <el-option label="知识库助手" value="knowledge" />
@@ -245,9 +245,9 @@
                   :disabled="!selectedKnowledgeIdToBind || !currentAgentId"
                   @click="handleBindKnowledge"
                 >
-                  绑定到当前Agent
+                  绑定到当前智能体
                 </el-button>
-                <span style="font-size: 12px; color: #909399;">需要先保存Agent，再绑定知识库</span>
+                <span style="font-size: 12px; color: #909399;">需要先保存智能体，再绑定知识库</span>
               </div>
               <el-table
                 v-if="currentAgentKnowledge.length > 0"
@@ -260,7 +260,7 @@
                 <el-table-column prop="name" label="名称" min-width="180" />
                 <el-table-column prop="description" label="描述" min-width="220" show-overflow-tooltip />
               </el-table>
-              <div v-else style="font-size: 12px; color: #909399;">当前Agent暂未绑定任何知识库</div>
+              <div v-else style="font-size: 12px; color: #909399;">当前智能体暂未绑定任何知识库</div>
             </div>
           </el-form-item>
         </el-form>
@@ -335,7 +335,7 @@ const agentForm = reactive({
 // 表单验证规则
 const rules = {
   name: [
-    { required: true, message: '请输入智能体名称', trigger: 'blur' },
+    { required: true, message: '请输入Agent名称', trigger: 'blur' },
     { min: 2, max: 50, message: '名称长度在 2 到 50 个字符', trigger: 'blur' }
   ],
   description: [
@@ -666,7 +666,7 @@ const handleSubmit = async () => {
 
         dialogVisible.value = false
       } catch (error) {
-        console.error(`${dialogType.value === 'create' ? '创建' : '更新'}智能体失败:`, error)
+        console.error(`${dialogType.value === 'create' ? '创建' : '更新'}Agent失败:`, error)
         ElMessage.error(`${dialogType.value === 'create' ? '创建' : '更新'}失败，请稍后重试`)
       }
     }
@@ -750,7 +750,7 @@ const formatDate = (dateString) => {
 
 // 初始化
 onMounted(async () => {
-  console.log('Agent管理页面已加载')
+  console.log('智能体资源配置页面已加载')
   // 确保用户信息已初始化
   if (!userStore.initialized) {
     await userStore.initializeUserInfo()

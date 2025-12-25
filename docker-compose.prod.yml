@@ -46,7 +46,7 @@ services:
 
   # MySQL数据库
   mysql:
-    image: mysql:8.0
+    image: docker.xuanyuan.run/mysql:8.0
     container_name: agent-studio-lite-mysql
     # 生产环境不暴露数据库端口
     # 环境变量已通过.env.prod文件加载，不再硬编码
@@ -68,7 +68,7 @@ services:
 
   # Redis缓存
   redis:
-    image: redis:7-alpine
+    image: docker.xuanyuan.run/redis:7-alpine
     container_name: agent-studio-lite-redis
     # 生产环境不暴露Redis端口
     volumes:
@@ -84,11 +84,11 @@ services:
       timeout: 3s
       retries: 3
 
-<<<<<<< Updated upstream
-=======
+# <<<<<<< Updated upstream
+# =======
   # 向量数据库（PostgreSQL + pgvector）
   pgvector:
-    image: pgvector/pgvector:pg16
+    image: docker.xuanyuan.run/pgvector/pgvector:pg16
     container_name: agent-studio-lite-pgvector
     environment:
       - POSTGRES_DB=vector_db
@@ -121,7 +121,7 @@ services:
       retries: 3
       start_period: 30s
 
->>>>>>> Stashed changes
+# >>>>>>> Stashed changes
 # 持久化卷
 volumes:
   mysql_data:

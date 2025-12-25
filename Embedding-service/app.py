@@ -7,7 +7,7 @@ import os
 app = FastAPI()
 
 MODEL_NAME = "BAAI/bge-small-zh-v1.5"
-# 优先使用本地模型路径，如果不存在或不完整则从 Hugging Face Hub 加载
+# 优先使用本地模型路径，如果不存在或不完整则从国内镜像源加载
 LOCAL_MODEL_PATH = "./model/bge-small-zh-v1.5"
 
 def is_model_complete(model_path):
@@ -21,18 +21,44 @@ def is_model_complete(model_path):
             return True
     return False
 
-# 尝试使用本地模型，如果不完整则使用 Hugging Face Hub
+# 在Docker构建时优先设置国内镜像源
+print("设置国内镜像源下载模型...")
+os.environ["HF_ENDPOINT"] = "https://hf-mirror.com"
+
+# 尝试使用本地模型，如果不完整则使用国内镜像源下载
 if is_model_complete(LOCAL_MODEL_PATH):
     print(f"使用本地模型: {LOCAL_MODEL_PATH}")
     model = SentenceTransformer(LOCAL_MODEL_PATH)
 else:
-    print(f"本地模型不完整，从 Hugging Face Hub 加载: {MODEL_NAME}")
+    print(f"本地模型不完整，从国内镜像源下载: {MODEL_NAME}")
+    
     try:
+        print("使用国内镜像源下载模型...")
         model = SentenceTransformer(MODEL_NAME)
+        print("模型下载成功！")
+        
+        # 保存模型到本地，避免下次重新下载
+        model.save(LOCAL_MODEL_PATH)
+        print(f"模型已保存到: {LOCAL_MODEL_PATH}")
     except Exception as e:
-        print(f"从 Hugging Face Hub 加载模型失败: {e}")
-        print(f"请确保本地模型目录 {LOCAL_MODEL_PATH} 包含完整的模型文件，或者网络连接正常")
-        raise
+        print(f"国内镜像源下载失败: {e}")
+        print("尝试备用方案...")
+        
+        # 备用方案：使用Hugging Face官方源
+        try:
+            print("尝试使用Hugging Face官方源...")
+            if "HF_ENDPOINT" in os.environ:
+                del os.environ["HF_ENDPOINT"]
+            model = SentenceTransformer(MODEL_NAME)
+            print("使用Hugging Face官方源加载成功！")
+            
+            # 保存模型到本地
+            model.save(LOCAL_MODEL_PATH)
+            print(f"模型已保存到: {LOCAL_MODEL_PATH}")
+        except Exception as e2:
+            print(f"所有下载方法都失败: {e2}")
+            print("请检查网络连接或使用代理")
+            raise
 
 
 class EmbeddingRequest(BaseModel):

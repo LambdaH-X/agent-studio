@@ -22,11 +22,7 @@
           <div class="welcome-card">
             <div class="welcome-content">
               <h2>欢迎回来，{{ username }}！</h2>
-              <p>今天是个工作的好日子，有什么可以帮助您的？</p>
-              <el-button type="primary" class="welcome-btn">
-                <el-icon><Plus /></el-icon>
-                创建新任务
-              </el-button>
+              <p>今天是个创作的好日子，有什么可以帮助您实现的？</p>
             </div>
             <div class="welcome-illustration">
               <div class="illustration-icon">🚀</div>
@@ -34,109 +30,37 @@
           </div>
         </section>
         
-        <!-- 统计卡片 -->
-        <section class="stats-section">
-          <div class="stats-grid">
-            <el-card class="stat-card" shadow="hover">
-              <div class="stat-content">
-                <div class="stat-info">
-                  <div class="stat-number">{{ taskCount }}</div>
-                  <div class="stat-label">任务总数</div>
-                </div>
-                <div class="stat-icon task-icon">📋</div>
-              </div>
-              <div class="stat-trend positive">
-                <el-icon><TrendCharts /></el-icon>
-                <span>+12% 本周</span>
-              </div>
-            </el-card>
-            
-            <el-card class="stat-card" shadow="hover">
-              <div class="stat-content">
-                <div class="stat-info">
-                  <div class="stat-number">{{ completedTasks }}</div>
-                  <div class="stat-label">已完成任务</div>
-                </div>
-                <div class="stat-icon completed-icon">✅</div>
-              </div>
-              <div class="stat-trend positive">
-                <el-icon><TrendCharts /></el-icon>
-                <span>+8% 本周</span>
-              </div>
-            </el-card>
-            
-            <el-card class="stat-card" shadow="hover">
-              <div class="stat-content">
-                <div class="stat-info">
-                  <div class="stat-number">{{ activeAgents }}</div>
-                  <div class="stat-label">活跃Agent</div>
-                </div>
-                <div class="stat-icon agent-icon">🤖</div>
-              </div>
-              <div class="stat-trend positive">
-                <el-icon><TrendCharts /></el-icon>
-                <span>+5% 本周</span>
-              </div>
-            </el-card>
-            
-            <el-card class="stat-card" shadow="hover">
-              <div class="stat-content">
-                <div class="stat-info">
-                  <div class="stat-number">{{ avgCompletion }}</div>
-                  <div class="stat-label">平均完成率</div>
-                </div>
-                <div class="stat-icon efficiency-icon">📈</div>
-              </div>
-              <div class="stat-trend negative">
-                <el-icon><TrendCharts /></el-icon>
-                <span>-2% 本周</span>
-              </div>
-            </el-card>
-          </div>
-        </section>
-        
-        <!-- 最近活动和性能分析 -->
+        <!-- 工作流列表 -->
         <section class="dashboard-section">
           <div class="dashboard-grid">
-            <!-- 最近活动 -->
+            <!-- 工作流列表 -->
             <el-card class="dashboard-card" shadow="hover">
               <template #header>
                 <div class="card-header">
-                  <h3>最近活动</h3>
-                  <el-button type="text" size="small">查看全部</el-button>
+                  <h3>工作流列表</h3>
+                  <el-button type="text" size="small" @click="$router.push('/workflows')">查看全部</el-button>
                 </div>
               </template>
-              <div class="activity-list">
-                <div class="activity-item" v-for="activity in recentActivities" :key="activity.id">
-                  <div class="activity-icon">{{ activity.icon }}</div>
-                  <div class="activity-content">
-                    <div class="activity-title">{{ activity.title }}</div>
-                    <div class="activity-time">{{ activity.time }}</div>
+              <div class="workflow-list" v-loading="loading">
+                <div class="workflow-item" v-for="workflow in workflows.slice(0, 10)" :key="workflow.id">
+                  <div class="workflow-icon">📋</div>
+                  <div class="workflow-content">
+                    <div class="workflow-title">{{ workflow.name }}</div>
+                    <div class="workflow-description">{{ workflow.description || '暂无描述' }}</div>
+                    <div class="workflow-meta">
+                      <span class="workflow-status" :class="workflow.status === 1 ? 'active' : 'inactive'">
+                        {{ workflow.status === 1 ? '活跃' : '停用' }}
+                      </span>
+                      <span class="workflow-time">{{ formatTime(workflow.updatedAt) }}</span>
+                    </div>
                   </div>
-                  <el-button type="text" size="small" class="activity-action">
+                  <el-button type="text" size="small" class="workflow-action" @click="$router.push(`/workflows/${workflow.id}`)">
                     查看
                   </el-button>
                 </div>
-              </div>
-            </el-card>
-            
-            <!-- 性能分析 -->
-            <el-card class="dashboard-card" shadow="hover">
-              <template #header>
-                <div class="card-header">
-                  <h3>性能分析</h3>
-                  <el-select v-model="performanceRange" size="small" class="range-select">
-                    <el-option label="今日" value="day"></el-option>
-                    <el-option label="本周" value="week"></el-option>
-                    <el-option label="本月" value="month"></el-option>
-                  </el-select>
-                </div>
-              </template>
-              <div class="performance-chart">
-                <!-- 这里可以放置图表组件，目前使用占位符 -->
-                <div class="chart-placeholder">
-                  <div class="chart-icon">📊</div>
-                  <p>性能图表区域</p>
+                <div v-if="workflows.length === 0 && !loading" class="empty-state">
+                  <div class="empty-icon">📋</div>
+                  <p>暂无工作流</p>
                 </div>
               </div>
             </el-card>
@@ -153,49 +77,62 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import Layout from '../components/Layout.vue'
 import { useUserStore } from '../stores/userStore'
+import { getWorkflows } from '../api/workflow'
 
 const router = useRouter()
 const userStore = useUserStore()
 
-// 性能范围选择
-const performanceRange = ref('week')
-
 // 用户信息
 const username = ref('用户')
 
-// 统计数据
-const taskCount = ref(42)
-const completedTasks = ref(36)
-const activeAgents = ref(5)
-const avgCompletion = ref('85%')
+// 工作流列表数据
+const workflows = ref([])
+const loading = ref(false)
 
-// 模拟最近活动数据
-const recentActivities = ref([
-  {
-    id: 1,
-    icon: '✅',
-    title: '任务 "客户调研" 已完成',
-    time: '10分钟前'
-  },
-  {
-    id: 2,
-    icon: '🤖',
-    title: 'Agent "数据分析助手" 已启动',
-    time: '30分钟前'
-  },
-  {
-    id: 3,
-    icon: '📋',
-    title: '新任务 "项目规划" 已创建',
-    time: '2小时前'
-  },
-  {
-    id: 4,
-    icon: '💬',
-    title: '收到新的对话消息',
-    time: '昨天'
+// 格式化时间
+const formatTime = (timeString) => {
+  if (!timeString) return '未知时间'
+  
+  try {
+    const date = new Date(timeString)
+    const now = new Date()
+    const diffMs = now - date
+    const diffMins = Math.floor(diffMs / (1000 * 60))
+    const diffHours = Math.floor(diffMs / (1000 * 60 * 60))
+    const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24))
+    
+    if (diffMins < 60) {
+      return `${diffMins}分钟前`
+    } else if (diffHours < 24) {
+      return `${diffHours}小时前`
+    } else if (diffDays < 7) {
+      return `${diffDays}天前`
+    } else {
+      return date.toLocaleDateString('zh-CN')
+    }
+  } catch (error) {
+    return '未知时间'
   }
-])
+}
+
+// 获取工作流列表
+const fetchWorkflows = async () => {
+  loading.value = true
+  try {
+    const response = await getWorkflows()
+    if (response && response.data) {
+      // 按更新时间倒序排序，只显示前10条
+      workflows.value = response.data
+        .sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt))
+        .slice(0, 10)
+    }
+  } catch (error) {
+    console.error('获取工作流列表失败:', error)
+    ElMessage.error('获取工作流列表失败')
+  } finally {
+    loading.value = false
+  }
+}
 
 // 页面加载时执行
 onMounted(async () => {
@@ -214,6 +151,9 @@ onMounted(async () => {
   } else if (userStore.displayName && userStore.displayName !== '用户') {
     username.value = userStore.displayName
   }
+  
+  // 获取工作流列表
+  await fetchWorkflows()
 })
 </script>
 
@@ -371,7 +311,7 @@ onMounted(async () => {
 
 .dashboard-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr;
   gap: 20px;
 }
 
@@ -396,13 +336,13 @@ onMounted(async () => {
   width: 120px;
 }
 
-/* 活动列表 */
-.activity-list {
+/* 工作流列表 */
+.workflow-list {
   max-height: 300px;
   overflow-y: auto;
 }
 
-.activity-item {
+.workflow-item {
   display: flex;
   align-items: flex-start;
   gap: 12px;
@@ -410,11 +350,11 @@ onMounted(async () => {
   border-bottom: 1px solid #f0f0f0;
 }
 
-.activity-item:last-child {
+.workflow-item:last-child {
   border-bottom: none;
 }
 
-.activity-icon {
+.workflow-icon {
   width: 32px;
   height: 32px;
   border-radius: 8px;
@@ -425,42 +365,67 @@ onMounted(async () => {
   background-color: #f5f7fa;
 }
 
-.activity-content {
+.workflow-content {
   flex: 1;
 }
 
-.activity-title {
+.workflow-title {
   font-size: 14px;
   color: #2c3e50;
   margin-bottom: 4px;
+  font-weight: 500;
 }
 
-.activity-time {
+.workflow-description {
   font-size: 12px;
+  color: #909399;
+  margin-bottom: 4px;
+  line-height: 1.4;
+}
+
+.workflow-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+}
+
+.workflow-status {
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 10px;
+}
+
+.workflow-status.active {
+  background-color: #f0f9ff;
+  color: #67c23a;
+}
+
+.workflow-status.inactive {
+  background-color: #fef0f0;
+  color: #f56c6c;
+}
+
+.workflow-time {
   color: #909399;
 }
 
-.activity-action {
+.workflow-action {
   color: #409eff;
 }
 
-/* 图表占位符 */
-.performance-chart {
-  height: 300px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.chart-placeholder {
+.empty-state {
   text-align: center;
+  padding: 40px 0;
   color: #909399;
 }
 
-.chart-icon {
+.empty-icon {
   font-size: 48px;
   margin-bottom: 12px;
 }
+
+
 
 /* 响应式设计 */
 @media (max-width: 1200px) {
@@ -490,20 +455,20 @@ onMounted(async () => {
 }
 
 /* 滚动条样式 */
-.activity-list::-webkit-scrollbar {
+.workflow-list::-webkit-scrollbar {
   width: 4px;
 }
 
-.activity-list::-webkit-scrollbar-track {
+.workflow-list::-webkit-scrollbar-track {
   background: #f1f1f1;
 }
 
-.activity-list::-webkit-scrollbar-thumb {
+.workflow-list::-webkit-scrollbar-thumb {
   background: #888;
   border-radius: 2px;
 }
 
-.activity-list::-webkit-scrollbar-thumb:hover {
+.workflow-list::-webkit-scrollbar-thumb:hover {
   background: #555;
 }
 </style>
