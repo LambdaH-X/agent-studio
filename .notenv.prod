@@ -1,0 +1,27 @@
+# 生产环境配置文件
+# 数据库配置
+MYSQL_ROOT_PASSWORD=root123456
+MYSQL_DATABASE=agent_workflow
+MYSQL_USER=workflow_user
+MYSQL_PASSWORD=workflow_pass_123
+
+# Redis配置
+REDIS_PASSWORD=workflow_redis123456
+
+# 向量数据库配置
+VECTOR_DB_USER=vector_user
+VECTOR_DB_PASSWORD=vector_pass_123
+
+# JWT密钥
+JWT_SECRET=5f2b8a4c6d1e7g3h9i2j4k8l0m6n7o5p1q9r3s2t7u4v8w6x1y3z9
+
+# 服务配置
+SPRING_PROFILES_ACTIVE=container
+MYSQL_HOST=mysql
+MYSQL_PORT=3306
+REDIS_HOST=redis
+REDIS_PORT=6379
+VECTOR_DB_HOST=pgvector
+VECTOR_DB_PORT=5432
+EMBEDDING_SERVICE_HOST=embedding-service
+EMBEDDING_SERVICE_PORT=9000

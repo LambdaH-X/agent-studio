@@ -1,17 +1,44 @@
-# Docker Compose配置文件 - 生产环境
+# Docker Compose 配置文件 - 生产环境
+# 说明：
+# - 基于 docker-compose.windows-all.yml 标准化配置
+# - 生产环境端口隐藏，仅通过反向代理访问
+# - 使用环境变量文件 .env.prod 进行配置
+
+version: '3.8'
 
 # 明确指定使用生产环境的.env文件
 env_file:
   - .env.prod
 
 services:
+  # 全局反向代理服务
+  nginx-proxy:
+    build:
+      context: ./nginx-proxy
+      dockerfile: Dockerfile
+    ports:
+      - "80:80"
+    depends_on:
+      - frontend
+      - backend
+      - embedding-service
+      - phpmyadmin
+    networks:
+      - agent-network
+    restart: always
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
   # 前端服务
   frontend:
     build:
       context: ./Front-end
       dockerfile: Dockerfile
-    ports:
-      - "80:80"  # 生产环境固定使用80端口
+    # 生产环境不暴露端口，仅通过反向代理访问
     depends_on:
       - backend
     networks:
@@ -22,20 +49,40 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 30s
+      start_period: 5s
 
   # 后端服务
   backend:
     build:
       context: ./Back-end
       dockerfile: Dockerfile
-    # 生产环境不暴露8080端口，仅通过前端反向代理访问
+    # 生产环境不暴露端口，仅通过反向代理访问
     depends_on:
-      - mysql
-      - redis
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      pgvector:
+        condition: service_healthy
     networks:
       - agent-network
-    # 环境变量已通过.env.prod文件加载，不再硬编码
+    environment:
+      - SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE}
+      - MYSQL_HOST=${MYSQL_HOST}
+      - MYSQL_PORT=${MYSQL_PORT}
+      - MYSQL_DATABASE=${MYSQL_DATABASE}
+      - MYSQL_USER=${MYSQL_USER}
+      - MYSQL_PASSWORD=${MYSQL_PASSWORD}
+      - REDIS_HOST=${REDIS_HOST}
+      - REDIS_PORT=${REDIS_PORT}
+      - REDIS_PASSWORD=${REDIS_PASSWORD}
+      - VECTOR_DB_HOST=${VECTOR_DB_HOST}
+      - VECTOR_DB_PORT=${VECTOR_DB_PORT}
+      - VECTOR_DB_USER=${VECTOR_DB_USER}
+      - VECTOR_DB_PASSWORD=${VECTOR_DB_PASSWORD}
+      - EMBEDDING_SERVICE_HOST=${EMBEDDING_SERVICE_HOST}
+      - EMBEDDING_SERVICE_PORT=${EMBEDDING_SERVICE_PORT}
+      - JWT_SECRET=${JWT_SECRET}
     restart: always
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8080/health/status"]
@@ -47,11 +94,15 @@ services:
   # MySQL数据库
   mysql:
     image: docker.xuanyuan.run/mysql:8.0
-    container_name: agent-studio-lite-mysql
+    container_name: agent-studio-mysql
     # 生产环境不暴露数据库端口
-    # 环境变量已通过.env.prod文件加载，不再硬编码
+    environment:
+      - MYSQL_ROOT_PASSWORD=${MYSQL_ROOT_PASSWORD}
+      - MYSQL_DATABASE=${MYSQL_DATABASE}
+      - MYSQL_USER=${MYSQL_USER}
+      - MYSQL_PASSWORD=${MYSQL_PASSWORD}
     volumes:
-      - mysql_data:/var/lib/mysql
+      - mysql-data:/var/lib/mysql
       - ./Database/init:/docker-entrypoint-initdb.d
     networks:
       - agent-network
@@ -60,8 +111,10 @@ services:
       - "--default-authentication-plugin=mysql_native_password"
       - "--character-set-server=utf8mb4"
       - "--collation-server=utf8mb4_unicode_ci"
+      - "--max_connections=1000"
+      - "--max_allowed_packet=64M"
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p$$MYSQL_ROOT_PASSWORD"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_ROOT_PASSWORD}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -69,50 +122,55 @@ services:
   # Redis缓存
   redis:
     image: docker.xuanyuan.run/redis:7-alpine
-    container_name: agent-studio-lite-redis
+    container_name: agent-studio-redis
     # 生产环境不暴露Redis端口
     volumes:
-      - redis_data:/data
+      - redis-data:/data
     networks:
       - agent-network
     restart: always
-    # 使用环境变量中的密码
-    command: redis-server --appendonly yes --requirepass $$REDIS_PASSWORD
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD}
     healthcheck:
-      test: ["CMD", "redis-cli", "-a", "$$REDIS_PASSWORD", "ping"]
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
       interval: 10s
       timeout: 3s
       retries: 3
 
-# <<<<<<< Updated upstream
-# =======
   # 向量数据库（PostgreSQL + pgvector）
   pgvector:
     image: docker.xuanyuan.run/pgvector/pgvector:pg16
-    container_name: agent-studio-lite-pgvector
+    container_name: agent-studio-pgvector
     environment:
       - POSTGRES_DB=vector_db
-      - POSTGRES_USER=vector_user
-      - POSTGRES_PASSWORD=vector_pass_123
+      - POSTGRES_USER=${VECTOR_DB_USER}
+      - POSTGRES_PASSWORD=${VECTOR_DB_PASSWORD}
     # 生产环境不暴露端口
     volumes:
-      - pgvector_data:/var/lib/postgresql/data
+      - pgvector-data:/var/lib/postgresql/data
       - ./Database/pgvector-init:/docker-entrypoint-initdb.d
     networks:
       - agent-network
     restart: always
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "${VECTOR_DB_USER}", "-d", "vector_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   # 文本向量化服务
   embedding-service:
     build:
       context: ./Embedding-service
       dockerfile: Dockerfile
-    container_name: agent-studio-lite-embedding
+    container_name: agent-studio-embedding
+    # 生产环境不暴露端口，仅内部访问
     volumes:
       # 挂载本地模型目录到容器，避免每次构建镜像
       - ./Embedding-service/model:/app/model
     networks:
       - agent-network
+    environment:
+      - HF_ENDPOINT=https://hf-mirror.com
     restart: always
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:9000/health"]
@@ -121,15 +179,37 @@ services:
       retries: 3
       start_period: 30s
 
-# >>>>>>> Stashed changes
-# 持久化卷
+  # 数据库管理工具 - phpMyAdmin
+  phpmyadmin:
+    image: docker.xuanyuan.run/phpmyadmin/phpmyadmin
+    container_name: agent-studio-phpmyadmin
+    # 生产环境不暴露端口，仅内部访问
+    environment:
+      - PMA_HOST=mysql
+      - PMA_PORT=3306
+      - PMA_USER=root
+      - PMA_PASSWORD=${MYSQL_ROOT_PASSWORD}
+      - PMA_ARBITRARY=1
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - agent-network
+    restart: always
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
 volumes:
-  mysql_data:
+  mysql-data:
     driver: local
-  redis_data:
+  redis-data:
+    driver: local
+  pgvector-data:
     driver: local
 
-# 网络配置
 networks:
   agent-network:
     driver: bridge
